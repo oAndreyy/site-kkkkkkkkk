@@ -1,0 +1,1517 @@
+document.addEventListener('DOMContentLoaded', () => {
+  const nav = document.querySelector('.navbar');
+  const navLinks = document.querySelectorAll('.nav-links a[href^="#"]');
+  const menuToggle = document.querySelector('.menu-toggle');
+  const sectionItems = document.querySelectorAll('section[id]');
+  const productSteps = document.querySelectorAll('.product-step');
+  const productPanels = document.querySelectorAll('.product-panel');
+  const fadeElements = document.querySelectorAll('.fade-up');
+
+  const getNavHeight = () => (nav ? nav.offsetHeight : 70);
+
+  function scrollToSection(targetId) {
+    const targetElement = document.querySelector(targetId);
+    if (!targetElement) return;
+
+    const targetPosition = Math.max(targetElement.offsetTop - getNavHeight() - 12, 0);
+
+    window.scrollTo({
+      top: targetPosition,
+      behavior: 'smooth'
+    });
+  }
+
+  navLinks.forEach(link => {
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      const targetId = link.getAttribute('href');
+      scrollToSection(targetId);
+      document.body.classList.remove('menu-open');
+      if (menuToggle) menuToggle.setAttribute('aria-expanded', 'false');
+    });
+  });
+
+  if (menuToggle) {
+    menuToggle.addEventListener('click', () => {
+      const isOpen = menuToggle.getAttribute('aria-expanded') === 'true';
+      menuToggle.setAttribute('aria-expanded', String(!isOpen));
+      document.body.classList.toggle('menu-open');
+    });
+
+    document.addEventListener('click', (event) => {
+      if (document.body.classList.contains('menu-open') && !nav.contains(event.target)) {
+        document.body.classList.remove('menu-open');
+        menuToggle.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+
+  const sectionObserver = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        navLinks.forEach(link => {
+          const href = link.getAttribute('href');
+          link.classList.toggle('active', href === `#${entry.target.id}`);
+        });
+      }
+    });
+  }, { threshold: 0.55 });
+
+  sectionItems.forEach(section => sectionObserver.observe(section));
+
+  const animationObserver = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('in-view');
+      }
+    });
+  }, { threshold: 0.2 });
+
+  fadeElements.forEach(element => animationObserver.observe(element));
+
+  let currentProductIndex = 0;
+  let autoplayTimer = null;
+  let resumeTimer = null;
+  const AUTO_SLIDE_DELAY = 5000;
+  const AUTO_RESUME_DELAY = 4500;
+  let isUserInteracting = false;
+
+  function setActiveProduct(index) {
+    currentProductIndex = Number(index);
+
+    productSteps.forEach(step => {
+      step.classList.toggle('active', Number(step.dataset.index) === currentProductIndex);
+    });
+
+    productPanels.forEach(panel => {
+      panel.classList.toggle('active', Number(panel.dataset.index) === currentProductIndex);
+    });
+  }
+
+  function goToProduct(index) {
+    const normalizedIndex = (Number(index) + productPanels.length) % productPanels.length;
+    setActiveProduct(normalizedIndex);
+  }
+
+  function nextProduct() {
+    goToProduct(currentProductIndex + 1);
+  }
+
+  function startAutoplay() {
+    stopAutoplay();
+    autoplayTimer = window.setInterval(nextProduct, AUTO_SLIDE_DELAY);
+  }
+
+  function stopAutoplay() {
+    if (autoplayTimer) {
+      window.clearInterval(autoplayTimer);
+      autoplayTimer = null;
+    }
+  }
+
+  function pauseAutoplayTemporarily() {
+    isUserInteracting = true;
+    stopAutoplay();
+    if (resumeTimer) {
+      window.clearTimeout(resumeTimer);
+    }
+    resumeTimer = window.setTimeout(() => {
+      isUserInteracting = false;
+      startAutoplay();
+    }, AUTO_RESUME_DELAY);
+  }
+
+  if (productSteps.length && productPanels.length) {
+    const productObserver = new IntersectionObserver((entries) => {
+      const visibleEntries = entries.filter(entry => entry.isIntersecting);
+      if (!visibleEntries.length) return;
+      visibleEntries.sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+      goToProduct(Number(visibleEntries[0].target.dataset.index));
+    }, { threshold: [0.45, 0.65, 0.85] });
+
+    productSteps.forEach(step => productObserver.observe(step));
+
+    const productsSection = document.querySelector('#produtos');
+    if (productsSection) {
+      productsSection.addEventListener('wheel', pauseAutoplayTemporarily, { passive: true });
+      productsSection.addEventListener('touchstart', pauseAutoplayTemporarily, { passive: true });
+      productsSection.addEventListener('keydown', pauseAutoplayTemporarily, { passive: true });
+    }
+
+    productSteps.forEach(step => {
+      step.addEventListener('mouseenter', () => {
+        goToProduct(step.dataset.index);
+        pauseAutoplayTemporarily();
+      });
+      step.addEventListener('focus', () => {
+        goToProduct(step.dataset.index);
+        pauseAutoplayTemporarily();
+      });
+      step.addEventListener('touchstart', () => {
+        goToProduct(step.dataset.index);
+        pauseAutoplayTemporarily();
+      }, { passive: true });
+    });
+
+    startAutoplay();
+  }
+
+  const canvas = document.getElementById('background-canvas');
+  if (canvas) {
+    const ctx = canvas.getContext('2d');
+    let mouseX = 0;
+    let mouseY = 0;
+    let particles = [];
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+
+    class Particle {
+      constructor() {
+        this.x = Math.random() * canvas.width;
+        this.y = Math.random() * canvas.height;
+        this.size = Math.random() * 2 + 1;
+        this.vx = (Math.random() - 0.5) * 0.4;
+        this.vy = (Math.random() - 0.5) * 0.4;
+        this.opacity = Math.random() * 0.22 + 0.08;
+      }
+
+      update() {
+        this.x += this.vx + mouseX * 0.18;
+        this.y += this.vy + mouseY * 0.18;
+
+        if (this.x > canvas.width) this.x = 0;
+        if (this.x < 0) this.x = canvas.width;
+        if (this.y > canvas.height) this.y = 0;
+        if (this.y < 0) this.y = canvas.height;
+      }
+
+      draw() {
+        ctx.fillStyle = `rgba(138, 43, 226, ${this.opacity})`;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function createParticles() {
+      particles = [];
+      for (let i = 0; i < 35; i += 1) {
+        particles.push(new Particle());
+      }
+    }
+
+    function animateParticles() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      particles.forEach(particle => {
+        particle.update();
+        particle.draw();
+      });
+      requestAnimationFrame(animateParticles);
+    }
+
+    resizeCanvas();
+    createParticles();
+    animateParticles();
+
+    window.addEventListener('resize', () => {
+      resizeCanvas();
+      createParticles();
+    });
+
+    document.addEventListener('mousemove', (event) => {
+      mouseX = (event.clientX / window.innerWidth - 0.5);
+      mouseY = (event.clientY / window.innerHeight - 0.5);
+    });
+  }
+
+  const parallaxElements = document.querySelectorAll('[data-parallax]');
+  const hoverElements = document.querySelectorAll('[data-hover-3d]');
+  let mouseXParallax = 0;
+  let mouseYParallax = 0;
+
+  if (parallaxElements.length > 0) {
+    document.addEventListener('mousemove', (e) => {
+      mouseXParallax = (e.clientX / window.innerWidth - 0.5) * 2;
+      mouseYParallax = (e.clientY / window.innerHeight - 0.5) * 2;
+
+      parallaxElements.forEach(element => {
+        const speed = element.dataset.parallax || 15;
+        const offsetX = mouseXParallax * speed;
+        const offsetY = mouseYParallax * speed;
+        element.style.transform = `translate(${offsetX}px, ${offsetY}px)`;
+      });
+    });
+  }
+
+  if (hoverElements.length > 0) {
+    hoverElements.forEach(element => {
+      element.addEventListener('mousemove', (e) => {
+        const rect = element.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        const centerX = rect.width / 2;
+        const centerY = rect.height / 2;
+        const rotateX = (y - centerY) / 10;
+        const rotateY = (centerX - x) / 10;
+
+        element.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale(1.02)`;
+      });
+
+      element.addEventListener('mouseleave', () => {
+        element.style.transform = 'perspective(1000px) rotateX(0) rotateY(0) scale(1)';
+      });
+    });
+  }
+
+  const glowElements = document.querySelectorAll('[data-glow]');
+  if (glowElements.length > 0) {
+    document.addEventListener('mousemove', (e) => {
+      const mouseX = e.clientX;
+      const mouseY = e.clientY;
+
+      glowElements.forEach(element => {
+        const rect = element.getBoundingClientRect();
+        const elementX = rect.left + rect.width / 2;
+        const elementY = rect.top + rect.height / 2;
+        const distance = Math.sqrt(
+          Math.pow(mouseX - elementX, 2) + Math.pow(mouseY - elementY, 2)
+        );
+        const maxDistance = 300;
+        const intensity = Math.max(0, 1 - distance / maxDistance);
+        element.style.boxShadow = `0 0 ${20 * intensity}px rgba(138, 43, 226, ${0.4 * intensity}), 0 24px 80px rgba(0, 0, 0, 0.18)`;
+      });
+    });
+  }
+});
+
+@import url("https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap");
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  --surface: rgba(255, 255, 255, 0.06);
+  --surface-strong: rgba(255, 255, 255, 0.11);
+  --text-main: rgba(255, 255, 255, 0.95);
+  --text-soft: rgba(255, 255, 255, 0.72);
+  --highlight: #8a2be2;
+
+  font-family: "Poppins", sans-serif;
+  min-height: 100vh;
+  padding-top: 70px;
+  background:
+    radial-gradient(
+      circle at top left,
+      rgba(138, 43, 226, 0.16),
+      transparent 22%
+    ),
+    radial-gradient(
+      circle at bottom right,
+      rgba(106, 0, 255, 0.14),
+      transparent 22%
+    ),
+    #0a0a0a;
+
+  background-attachment: fixed;
+  color: white;
+  overflow-x: hidden;
+  scroll-behavior: smooth;
+  position: relative;
+  perspective: 1200px;
+}
+
+/* BACKGROUND CANVAS */
+
+#background-canvas {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.4;
+}
+
+/* Fazer conteúdo ficar acima do canvas */
+nav, section, footer {
+  position: relative;
+  z-index: 1;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* NAVBAR */
+
+.navbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+
+  width: 100%;
+  height: 70px;
+
+  background: rgba(10, 10, 10, 0.85);
+  backdrop-filter: blur(12px);
+
+  border-bottom: 1px solid rgba(138, 43, 226, 0.15);
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  padding: 0 40px;
+
+  z-index: 999;
+  
+  transition: all 0.3s ease;
+}
+
+/* LOGO */
+
+.logo {
+  font-size: 28px;
+  font-weight: 700;
+  color: white;
+  letter-spacing: -1px;
+  transition: 0.3s ease;
+}
+
+.logo:hover {
+  color: #8a2be2;
+}
+
+.logo span {
+  color: #8a2be2;
+}
+
+/* MENU */
+
+.nav-links {
+  display: flex;
+  align-items: center;
+  list-style: none;
+  gap: 8px;
+}
+
+.nav-links li {
+  list-style: none;
+}
+
+.nav-links a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+
+  text-decoration: none;
+  color: rgba(255, 255, 255, 0.85);
+
+  padding: 8px 16px;
+  border-radius: 12px;
+
+  overflow: hidden;
+
+  z-index: 1;
+
+  transition:
+    transform 0.3s ease,
+    box-shadow 0.3s ease,
+    color 0.3s ease,
+    background 0.3s ease;
+  
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.nav-links a::before {
+  content: "";
+
+  position: absolute;
+  inset: 0;
+
+  background: linear-gradient(90deg, #250035, #5b00a5, #8a2be2);
+
+  transform: translateX(-100%);
+  transition: 0.4s ease;
+
+  border-radius: 12px;
+
+  z-index: -1;
+  opacity: 0.6;
+}
+
+.nav-links a:hover::before {
+  transform: translateX(0);
+}
+
+.nav-links a:hover {
+  transform: translateY(-2px);
+  color: #ffffff;
+  box-shadow: 0 0 15px rgba(138, 43, 226, 0.4);
+}
+
+.nav-links a.active {
+  color: #ffffff;
+}
+
+.nav-links a.active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -8px;
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #8a2be2, #c084fc);
+  opacity: 0.95;
+}
+
+/* BOTÃO */
+
+.btn {
+  border: none;
+
+  padding: 10px 24px;
+
+  border-radius: 12px;
+
+  background: linear-gradient(135deg, #4b0082, #8a2be2);
+
+  color: white;
+
+  font-size: 14px;
+  font-weight: 600;
+
+  cursor: pointer;
+
+  transition:
+    transform 0.3s ease,
+    box-shadow 0.3s ease,
+    background 0.3s ease;
+  
+  white-space: nowrap;
+}
+
+.btn:hover {
+  transform: scale(1.05);
+  box-shadow: 0 0 20px rgba(138, 43, 226, 0.5);
+}
+
+.menu-toggle {
+  display: none;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 10px;
+  margin-left: 16px;
+}
+
+.menu-toggle span {
+  display: block;
+  width: 26px;
+  height: 2px;
+  margin: 4px 0;
+  background: rgba(255, 255, 255, 0.9);
+  border-radius: 999px;
+  transition: transform 0.3s ease, opacity 0.3s ease;
+}
+
+body.menu-open .menu-toggle span:nth-child(1) {
+  transform: translateY(6px) rotate(45deg);
+}
+
+body.menu-open .menu-toggle span:nth-child(2) {
+  opacity: 0;
+}
+
+body.menu-open .menu-toggle span:nth-child(3) {
+  transform: translateY(-6px) rotate(-45deg);
+}
+
+/* HERO */
+
+.hero {
+  min-height: calc(100vh - 70px);
+
+  display: flex;
+  flex-direction: column;
+
+  justify-content: center;
+  align-items: center;
+
+  text-align: center;
+
+  padding: 60px 30px;
+}
+
+/* TITULO */
+
+.hero h1 {
+  font-size: 48px;
+  font-weight: 700;
+
+  margin-bottom: 20px;
+
+  transition: 0.3s ease;
+  
+  letter-spacing: -1px;
+  line-height: 1.2;
+}
+
+.hero h1:hover {
+  transform: scale(1.05);
+
+  color: #c084fc;
+
+  text-shadow:
+    0 0 20px rgba(138, 43, 226, 0.6),
+    0 0 40px rgba(138, 43, 226, 0.3);
+}
+
+.hero-subtitle {
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 18px;
+  margin: 16px auto 30px;
+  max-width: 620px;
+  letter-spacing: 0.3px;
+}
+
+.fade-up {
+  opacity: 0;
+  transform: translateY(40px);
+  transition: opacity 1s ease 0.15s, transform 1s ease 0.15s;
+}
+
+.fade-up.in-view {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.section-intro {
+  max-width: 760px;
+  margin: 0 auto;
+  padding-bottom: 24px;
+}
+
+.products-frame {
+  display: grid;
+  grid-template-columns: minmax(320px, 40%) minmax(420px, 1fr);
+  gap: 36px;
+  align-items: start;
+  width: 100%;
+  max-width: 1400px;
+  margin-top: 32px;
+}
+
+.products-display {
+  position: relative;
+  position: sticky;
+  top: 120px;
+  align-self: start;
+  min-height: 520px;
+}
+
+.product-panel {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: translateY(24px) scale(0.98);
+  transition: opacity 0.75s ease, transform 0.75s ease, filter 0.75s ease;
+  width: 100%;
+  height: 100%;
+  padding: 34px;
+  border-radius: 32px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  gap: 28px;
+  align-items: center;
+  will-change: opacity, transform;
+}
+
+.product-panel:nth-child(even) {
+  grid-template-columns: 1.1fr 1fr;
+}
+
+.product-panel.active {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.product-panel:not(.active) {
+  filter: blur(1px);
+  pointer-events: none;
+  border-radius: 28px;
+  overflow: hidden;
+  background: linear-gradient(135deg, rgba(120, 34, 255, 0.45), rgba(106, 57, 255, 0.16));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 24px;
+  position: relative;
+}
+
+.product-image {
+  width: 100%;
+  height: 100%;
+  min-height: 420px;
+  border-radius: 28px;
+  background: linear-gradient(180deg, rgba(20, 20, 36, 1), rgba(35, 24, 63, 0.92));
+  position: relative;
+  overflow: hidden;
+}
+
+.product-image::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 25% 35%, rgba(255, 255, 255, 0.14), transparent 22%), radial-gradient(circle at 80% 20%, rgba(255, 255, 255, 0.08), transparent 24%);
+}
+
+.product-image-1 {
+  background: radial-gradient(circle at 40% 35%, rgba(138, 43, 226, 0.4), transparent 26%), linear-gradient(180deg, rgba(30, 16, 71, 1), rgba(16, 6, 35, 1));
+}
+
+.product-image-2 {
+  background: radial-gradient(circle at 60% 30%, rgba(107, 153, 255, 0.34), transparent 26%), linear-gradient(180deg, rgba(19, 20, 47, 1), rgba(9, 13, 33, 1));
+}
+
+.product-image-3 {
+  background: radial-gradient(circle at 30% 35%, rgba(255, 142, 157, 0.3), transparent 24%), linear-gradient(180deg, rgba(18, 13, 35, 1), rgba(9, 8, 28, 1));
+}
+
+.product-copy {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.eyebrow {
+  text-transform: uppercase;
+  letter-spacing: 0.28em;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.68);
+  margin-bottom: 18px;
+}
+
+.product-copy h3 {
+  font-size: 32px;
+  line-height: 1.05;
+  margin-bottom: 18px;
+  background: linear-gradient(135deg, #ffffff, #c084fc);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  transition: text-shadow 0.4s ease;
+}
+
+.product-panel.active .product-copy h3 {
+  text-shadow: 0 0 20px rgba(138, 43, 226, 0.3);
+}
+
+.product-copy p {
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 16px;
+  line-height: 1.75;
+  margin-bottom: 30px;
+}
+
+.product-btn {
+  align-self: flex-start;
+}
+
+.products-steps {
+  display: grid;
+  gap: 20px;
+}
+
+.product-step {
+  min-height: 220px;
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 32px 34px;
+  transition: transform 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease, background 0.35s ease;
+  cursor: pointer;
+}
+
+.product-step.active,
+.product-step:hover {
+  transform: scale(1.02);
+  border-color: rgba(138, 43, 226, 0.7);
+  box-shadow: 0 24px 72px rgba(0, 0, 0, 0.16);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.step-title {
+  font-size: 20px;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+
+.products-steps p {
+  color: rgba(255, 255, 255, 0.72);
+  line-height: 1.75;
+}
+
+.about-grid,
+.highlights-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 20px;
+  width: 100%;
+  max-width: 1100px;
+  margin-top: 28px;
+}
+
+.about-card,
+.highlight-card {
+  padding: 28px 24px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.18);
+}
+
+.about-card h3,
+.highlight-card h3 {
+  font-size: 20px;
+  margin-bottom: 14px;
+}
+
+.about-card p,
+.highlight-card p {
+  color: rgba(255, 255, 255, 0.72);
+  line-height: 1.7;
+}
+
+/* TEXTO */
+
+.hero p {
+  max-width: 700px;
+
+  font-size: 18px;
+  line-height: 1.7;
+
+  color: rgba(255, 255, 255, 0.75);
+
+  margin-bottom: 16px;
+  
+  font-weight: 400;
+}
+
+.hero p:first-of-type {
+  font-size: 20px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+/* SEÇÕES GENÉRICAS */
+
+.section {
+  min-height: 100vh;
+  
+  display: flex;
+  flex-direction: column;
+  
+  justify-content: center;
+  align-items: center;
+  
+  text-align: center;
+  
+  padding: 80px 30px;
+  
+  scroll-margin-top: 70px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 32px;
+  box-shadow: 0 25px 80px rgba(0, 0, 0, 0.18);
+  backdrop-filter: blur(12px);
+}
+
+.section h2 {
+  font-size: 40px;
+  font-weight: 700;
+  
+  margin-bottom: 20px;
+  
+  background: linear-gradient(135deg, #8a2be2, #c084fc);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  
+  transition: 0.3s ease;
+  
+  letter-spacing: -1px;
+  line-height: 1.2;
+}
+
+.section h2:hover {
+  transform: scale(1.05);
+  text-shadow: 0 0 15px rgba(138, 43, 226, 0.4);
+}
+
+.section > p {
+  font-size: 16px;
+  color: rgba(255, 255, 255, 0.7);
+  
+  margin-bottom: 50px;
+  
+  font-weight: 400;
+  max-width: 600px;
+}
+
+/* CARDS - PROJETOS & SERVIÇOS */
+
+.projects-grid,
+.services-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  
+  gap: 20px;
+  
+  max-width: 1000px;
+  
+  width: 100%;
+}
+
+.project-card,
+.service-card {
+  background: rgba(138, 43, 226, 0.06);
+  
+  border: 1px solid rgba(138, 43, 226, 0.2);
+  border-radius: 16px;
+  
+  padding: 30px 25px;
+  
+  transition:
+    transform 0.3s ease,
+    border-color 0.3s ease,
+    background 0.3s ease,
+    box-shadow 0.3s ease;
+  
+  cursor: pointer;
+  
+  backdrop-filter: blur(4px);
+}
+
+.project-card:hover,
+.service-card:hover {
+  transform: translateY(-6px);
+  
+  border-color: rgba(138, 43, 226, 0.6);
+  background: rgba(138, 43, 226, 0.12);
+  
+  box-shadow: 0 10px 30px rgba(138, 43, 226, 0.2);
+}
+
+.project-card h3,
+.service-card h3 {
+  font-size: 20px;
+  font-weight: 600;
+  
+  color: #c084fc;
+  
+  margin-bottom: 12px;
+}
+
+.project-card p,
+.service-card p {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.65);
+  
+  line-height: 1.6;
+}
+
+/* CONTATO */
+
+.contact-content {
+  max-width: 520px;
+  
+  background: rgba(255, 255, 255, 0.04);
+  
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 24px;
+  
+  padding: 42px 36px;
+  
+  transition:
+    transform 0.3s ease,
+    box-shadow 0.3s ease;
+  
+  backdrop-filter: blur(14px);
+}
+
+.contact-content:hover {
+  transform: scale(1.01);
+  
+  box-shadow: 0 18px 45px rgba(0, 0, 0, 0.18);
+}
+
+.contact-content p {
+  font-size: 15px;
+  color: rgba(255, 255, 255, 0.78);
+  
+  margin-bottom: 16px;
+  
+  transition: 0.3s ease;
+  
+  font-weight: 400;
+}
+
+.instagram-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.instagram-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 10px;
+  background: rgba(138, 43, 226, 0.16);
+  color: white;
+  font-size: 14px;
+}
+
+.footer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 30px;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 14px;
+  text-align: center;
+}
+
+.footer-social a {
+  color: #c084fc;
+}
+
+.footer-social a:hover {
+  text-decoration: underline;
+}
+
+.contact-content p:hover {
+  color: #c084fc;
+}
+
+.contact-content p:last-child {
+  margin-bottom: 0;
+}
+
+.contact-content a {
+  color: #8a2be2;
+  text-decoration: none;
+  transition: 0.3s ease;
+  font-weight: 500;
+}
+
+.contact-content a:hover {
+  color: #c084fc;
+  text-decoration: underline;
+}
+
+/* INSTAGRAM BUTTON */
+
+.instagram-link {
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(138, 43, 226, 0.2);
+}
+
+.insta-btn {
+  display: inline-block;
+  padding: 10px 20px;
+  background: linear-gradient(135deg, #833ab4, #fd1d1d, #fcaf45);
+  color: white !important;
+  border-radius: 12px;
+  font-weight: 600;
+  transition:
+    transform 0.3s ease,
+    box-shadow 0.3s ease;
+  text-decoration: none !important;
+}
+
+.insta-btn:hover {
+  transform: scale(1.08);
+  box-shadow: 0 0 20px rgba(253, 29, 29, 0.5);
+}
+
+/* FOOTER */
+
+.footer {
+  background: rgba(10, 10, 10, 0.95);
+  border-top: 1px solid rgba(138, 43, 226, 0.15);
+  padding: 30px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+/* RESPONSIVO - TABLET */
+
+@media (max-width: 768px) {
+  body {
+    padding-top: 70px;
+  }
+  
+  .navbar {
+    height: 70px;
+    padding: 0 20px;
+  }
+  
+  .logo {
+    font-size: 24px;
+  }
+
+  .menu-toggle {
+    display: inline-flex;
+  }
+
+  .nav-links {
+    position: fixed;
+    top: 70px;
+    right: 0;
+    width: min(90vw, 280px);
+    height: calc(100vh - 70px);
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: start;
+    gap: 12px;
+    padding: 28px 18px;
+    background: rgba(10, 10, 10, 0.96);
+    backdrop-filter: blur(20px);
+    transform: translateX(110%);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.35s ease, opacity 0.35s ease;
+    box-shadow: -8px 18px 48px rgba(0, 0, 0, 0.32);
+  }
+
+  body.menu-open .nav-links {
+    transform: translateX(0);
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .nav-links li {
+    width: 100%;
+  }
+
+  .nav-links a {
+    width: 100%;
+    text-align: left;
+    padding: 14px 16px;
+    border-radius: 16px;
+    font-size: 14px;
+  }
+
+  .btn {
+    display: none;
+  }
+
+  .hero {
+    padding: 40px 20px;
+  }
+
+  .hero h1 {
+    font-size: 36px;
+    margin-bottom: 16px;
+  }
+
+  .hero p {
+    font-size: 16px;
+    margin-bottom: 12px;
+  }
+
+  .section {
+    padding: 60px 20px;
+  }
+
+  .section h2 {
+    font-size: 32px;
+    margin-bottom: 16px;
+  }
+
+  .section > p {
+    font-size: 15px;
+    margin-bottom: 40px;
+  }
+
+  .projects-grid,
+  .services-grid {
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px;
+  }
+
+  .project-card,
+  .service-card {
+    padding: 24px 20px;
+  }
+
+  .contact-content {
+    padding: 30px 25px;
+  }
+
+  .products-frame {
+    grid-template-columns: 1fr;
+  }
+
+  .products-display {
+    position: relative;
+    top: 0;
+    min-height: auto;
+  }
+
+  .product-panel {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: auto;
+    margin-bottom: 24px;
+  }
+
+  .products-steps {
+    scroll-snap-type: none;
+  }
+}
+
+/* RESPONSIVO - MOBILE */
+
+@media (max-width: 480px) {
+  body {
+    padding-top: 70px;
+  }
+  
+  .navbar {
+    flex-direction: row;
+    height: 64px;
+    padding: 10px 18px;
+    gap: 12px;
+  }
+
+  .logo {
+    font-size: 22px;
+  }
+
+  .menu-toggle {
+    display: inline-flex;
+  }
+
+  .nav-links {
+    position: fixed;
+    top: 64px;
+    right: 0;
+    height: calc(100vh - 64px);
+    width: min(90vw, 280px);
+    flex-direction: column;
+    gap: 12px;
+    padding: 22px 18px;
+    background: rgba(10, 10, 10, 0.97);
+    backdrop-filter: blur(24px);
+    transform: translateX(110%);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 0.35s ease, opacity 0.35s ease;
+    box-shadow: -10px 20px 52px rgba(0, 0, 0, 0.36);
+  }
+
+  body.menu-open .nav-links {
+    transform: translateX(0);
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .nav-links a {
+    width: 100%;
+    padding: 12px 16px;
+    font-size: 14px;
+  }
+
+  .btn {
+    display: none;
+  }
+
+  .hero {
+    padding: 30px 16px;
+    min-height: auto;
+  }
+
+  .hero h1 {
+    font-size: 28px;
+    margin-bottom: 12px;
+  }
+
+  .hero p {
+    font-size: 15px;
+    max-width: 100%;
+    margin-bottom: 10px;
+  }
+
+  .section {
+    padding: 50px 16px;
+    min-height: auto;
+  }
+
+  .section h2 {
+    font-size: 26px;
+    margin-bottom: 12px;
+  }
+
+  .section > p {
+    font-size: 14px;
+    margin-bottom: 30px;
+  }
+
+  .projects-grid,
+  .services-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .project-card,
+  .service-card {
+    padding: 20px 16px;
+  }
+
+  .project-card h3,
+  .service-card h3 {
+    font-size: 18px;
+  }
+
+  .project-card p,
+  .service-card p {
+    font-size: 13px;
+  }
+
+  .contact-content {
+    padding: 24px 16px;
+  }
+
+  .contact-content p {
+    font-size: 14px;
+    margin-bottom: 12px;
+  }
+
+  .footer {
+    padding: 20px 16px;
+    font-size: 12px;
+  }
+}
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Andrey - Desenvolvedor Web</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav class="navbar">
+
+    <div class="logo">
+        O<span>Andrey</span>
+    </div>
+
+    <button class="menu-toggle" aria-expanded="false" aria-label="Abrir menu">
+        <span></span>
+        <span></span>
+        <span></span>
+    </button>
+
+    <ul class="nav-links">
+        <li><a href="#home" class="active">Home</a></li>
+        <li><a href="#sobre">Sobre</a></li>
+        <li><a href="#produtos">Produtos</a></li>
+        <li><a href="#destaques">Destaques</a></li>
+        <li><a href="#contato">Contato</a></li>
+    </ul>
+
+    <button class="btn">Entrar</button>
+
+</nav>
+
+<!-- SEÇÃO HOME -->
+<section id="home" class="hero">
+    <h1>Bem vindo ao meu Site</h1>
+    <p class="hero-subtitle">Desenvolvedor Web | Experiências Digitais Premium</p>
+
+    <p>Oi, meu nome é Nicolas, mas pode me chamar de Andrey!</p>
+
+    <p>
+        Eu sou um estudante de desenvolvimento web e estou animado para compartilhar meus projetos e conhecimentos com vocês.
+    </p>
+
+    <p>
+        Fique à vontade para explorar meu site e entrar em contato comigo se tiver alguma dúvida ou quiser colaborar em algum projeto!
+    </p>
+
+    <p>Obrigado por visitar meu site!</p>
+</section>
+
+<section id="sobre" class="section about-section fade-up">
+    <h2>Sobre</h2>
+    <p>Sou um desenvolvedor web apaixonado por criar experiências digitais premium, com atenção ao detalhe, performance e design minimalista.</p>
+    <div class="about-grid">
+        <div class="about-card fade-up" data-hover-3d data-glow>
+            <h3>Design elegante</h3>
+            <p>Layouts limpos e funcionais inspirados em interfaces sofisticadas.</p>
+        </div>
+        <div class="about-card fade-up" data-hover-3d data-glow>
+            <h3>Experiência fluida</h3>
+            <p>Animações suaves, scroll inteligente e navegação confortável para o usuário.</p>
+        </div>
+        <div class="about-card fade-up" data-hover-3d data-glow>
+            <h3>Performance real</h3>
+            <p>Código leve, otimizado e pronto para rodar bem em celulares e desktops.</p>
+        </div>
+    </div>
+</section>
+
+<!-- SEÇÃO PRODUTOS -->
+<section id="produtos" class="section products-section">
+    <div class="section-intro fade-up">
+        <h2>Produtos</h2>
+        <p>Role para descobrir cada produto com foco, transições suaves e storytelling inspirado em landing pages premium.</p>
+    </div>
+
+    <div class="products-frame">
+        <div class="products-steps">
+        <div class="product-step active" data-index="0" data-hover-3d>
+                <div class="step-title">Produto 1</div>
+                <p>Visual suave, comunicação direta e um produto pensado para apresentação premium.</p>
+            </div>
+            <div class="product-step" data-index="1" data-hover-3d>
+                <div class="step-title">Produto 2</div>
+                <p>Experiência de leitura refinada com foco em detalhes, animações leves e navegação elegante.</p>
+            </div>
+            <div class="product-step" data-index="2" data-hover-3d>
+                <div class="step-title">Produto 3</div>
+                <p>Design com profundidade sutil, movimento suave e apresentação moderna para o usuário.</p>
+            </div>
+        </div>
+
+        <div class="products-display fade-up" data-parallax="8">
+            <div class="product-panel active" data-index="0" data-hover-3d>
+                <div class="product-copy">
+                    <span class="eyebrow">Experiência em destaque</span>
+                    <h3>Produto 1</h3>
+                    <p>Apresente seu conteúdo com elegância, foco visual e transições suaves que inspiram confiança.</p>
+                    <a href="#contato" class="btn product-btn">Quero saber mais</a>
+                </div>
+                <div class="product-visual" data-parallax="12">
+                    <div class="product-image product-image-1"></div>
+                </div>
+            </div>
+            <div class="product-panel" data-index="1" data-hover-3d>
+                <div class="product-copy">
+                    <span class="eyebrow">Design intuitivo</span>
+                    <h3>Produto 2</h3>
+                    <p>Interações pensadas para fluidez, clareza e um posicionamento visual premium com estilo Apple.</p>
+                    <a href="#contato" class="btn product-btn">Fale comigo</a>
+                </div>
+                <div class="product-visual" data-parallax="12">
+                    <div class="product-image product-image-2"></div>
+                </div>
+            </div>
+            <div class="product-panel" data-index="2" data-hover-3d>
+                <div class="product-copy">
+                    <span class="eyebrow">Detalhes refinados</span>
+                    <h3>Produto 3</h3>
+                    <p>Conteúdo organizado para destacar recursos, com animação suave e experiência cinematográfica.</p>
+                    <a href="#contato" class="btn product-btn">Vamos conversar</a>
+                </div>
+                <div class="product-visual" data-parallax="12">
+                    <div class="product-image product-image-3"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- SEÇÃO SERVIÇOS -->
+<section id="servicos" class="section">
+    <h2>Serviços</h2>
+    <p>Oferço diversos serviços de desenvolvimento web e design.</p>
+    
+    <div class="services-grid">
+        <div class="service-card fade-up">
+            <h3>Web Design</h3>
+            <p>Criação de sites modernos e responsivos.</p>
+        </div>
+        <div class="service-card fade-up">
+            <h3>Frontend</h3>
+            <p>Desenvolvimento com HTML, CSS e JavaScript.</p>
+        </div>
+        <div class="service-card fade-up">
+            <h3>Consultoria</h3>
+            <p>Análise e otimização de projetos web.</p>
+        </div>
+    </div>
+</section>
+
+<section id="destaques" class="section highlights-section fade-up">
+    <h2>Destaques</h2>
+    <p>Principais pontos de valor: animações leves, design inteligente e um visual premium para destacar seu trabalho.</p>
+    <div class="highlights-grid">
+        <div class="highlight-card fade-up">
+            <h3>Scroll inteligente</h3>
+            <p>Produtos mudam automaticamente com o scroll, criando uma navegação envolvente.</p>
+        </div>
+        <div class="highlight-card fade-up">
+            <h3>Visual premium</h3>
+            <p>Estilo minimalista, espaçamento elegante e tipografia refinada.</p>
+        </div>
+        <div class="highlight-card fade-up">
+            <h3>Performance leve</h3>
+            <p>Animações suaves e código otimizado para celular e desktop.</p>
+        </div>
+    </div>
+</section>
+
+<!-- SEÇÃO CONTATO -->
+<section id="contato" class="section">
+    <h2>Entre em Contato</h2>
+    <p>Tem alguma dúvida ou quer colaborar? Me envie uma mensagem!</p>
+    
+    <div class="contact-content">
+        <p><strong>Email:</strong> contato@andrey.com</p>
+        <p><strong>LinkedIn:</strong> <a href="https://linkedin.com/in/andrey" target="_blank">linkedin.com/in/andrey</a></p>
+        <p><strong>GitHub:</strong> <a href="https://github.com/oAndreyy" target="_blank">github.com/oAndreyy</a></p>
+        <p class="instagram-link"><strong>Instagram:</strong> <a href="https://instagram.com/Andrey.bkh" target="_blank" class="insta-btn"><span class="instagram-icon" aria-hidden="true">&#x1F4F7;</span>@Andrey.bkh</a></p>
+    </div>
+</section>
+
+<!-- FOOTER -->
+<footer class="footer">
+    <p>&copy; 2024 Andrey. Desenvolvedor Web | Criado com ❤️</p>
+    <p class="footer-social">Instagram: <a href="https://instagram.com/Andrey.bkh" target="_blank">@Andrey.bkh</a></p>
+</footer>
+
+<!-- BACKGROUND INTERATIVO -->
+<canvas id="background-canvas"></canvas>
+
+<script src="java.js"></script>
+
+</body>
